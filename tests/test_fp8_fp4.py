@@ -47,9 +47,10 @@ def test_pack_ue8m0_to_int() -> None:
     # 1.5 has non-zero mantissa bits (0x400000), must raise AssertionError
     try:
         pack_ue8m0_to_int(torch.tensor([1.5, 1.5, 1.5, 1.5], dtype=torch.float))
-        raise AssertionError('Expected AssertionError for float with non-zero mantissa')
     except AssertionError:
         pass  # Expected: mantissa check correctly caught invalid UE8M0 float
+    else:
+        raise AssertionError('Expected AssertionError for float with non-zero mantissa')
 
 
 def test_gemm() -> None:
