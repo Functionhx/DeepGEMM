@@ -9,6 +9,8 @@ from deep_gemm.testing import (
     ignore_env, get_arch_major
 )
 
+from deep_gemm.utils.math import pack_ue8m0_to_int, unpack_ue8m0_from_int
+
 from generators import (
     KernelType, get_ue8m0_usage, layout_masked_to_psum, align,
     enumerate_normal, enumerate_m_grouped_contiguous, enumerate_m_grouped_masked, enumerate_k_grouped_contiguous,
@@ -27,6 +29,27 @@ def check_fp8_fp4_psum_zero_padding(a: tuple, d: torch.Tensor, grouped_layout: t
             d_padding = d[current_m: aligned_m]
             assert torch.equal(data_padding, torch.zeros_like(data_padding)), f'{group_idx=}, nonzero FP8/FP4 input padding'
             assert torch.equal(d_padding, torch.zeros_like(d_padding)), f'{group_idx=}, nonzero FP8/FP4 output padding'
+
+
+def test_pack_ue8m0_to_int() -> None:
+    """Test that pack_ue8m0_to_int correctly validates UE8M0 float format.
+
+    UE8M0 floats must have zero mantissa bits (lower 23 bits of int
+    representation). The function asserts this precondition, so invalid
+    floats must raise AssertionError.
+    """
+    # Valid UE8M0 floats: powers of 2 have zero mantissa
+    valid = torch.tensor([1.0, 2.0, 4.0, 8.0], dtype=torch.float)
+    packed = pack_ue8m0_to_int(valid)
+    restored = unpack_ue8m0_from_int(packed)
+    assert torch.equal(valid, restored), f'Round-trip failed: {valid} vs {restored}'
+
+    # 1.5 has non-zero mantissa bits (0x400000), must raise AssertionError
+    try:
+        pack_ue8m0_to_int(torch.tensor([1.5, 1.5, 1.5, 1.5], dtype=torch.float))
+        raise AssertionError('Expected AssertionError for float with non-zero mantissa')
+    except AssertionError:
+        pass  # Expected: mantissa check correctly caught invalid UE8M0 float
 
 
 def test_gemm() -> None:
@@ -249,6 +272,7 @@ if __name__ == '__main__':
     print('Library path:')
     print(f' > {deep_gemm.__path__}\n')
 
+    test_pack_ue8m0_to_int()
     test_gemm()
     test_m_grouped_gemm_contiguous()
     test_m_grouped_gemm_masked()
